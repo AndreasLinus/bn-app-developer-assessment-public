@@ -67,7 +67,7 @@ class NewsViewModel(private val api: NewsApi) : ViewModel() {
                 _state.value = NewsUiState.Content(page.items)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 _state.update { current ->
                     if (current is NewsUiState.Content) {
                         current.copy(isRefreshing = false, refreshError = true)

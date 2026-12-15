@@ -20,7 +20,11 @@ import se.bonniernews.news.data.Teaser
 sealed interface NewsUiState {
     data object Loading : NewsUiState
     data object Error : NewsUiState
-    data class Content(val teasers: List<Teaser>, val isRefreshing: Boolean = false) : NewsUiState
+    data class Content(
+        val teasers: List<Teaser>,
+        val isRefreshing: Boolean = false,
+        val refreshError: Boolean = false,
+    ) : NewsUiState
 }
 
 class NewsViewModel(private val api: NewsApi) : ViewModel() {
@@ -41,8 +45,18 @@ class NewsViewModel(private val api: NewsApi) : ViewModel() {
 
     fun refresh() {
         val content = _state.value as? NewsUiState.Content ?: return
-        _state.value = content.copy(isRefreshing = true)
+        _state.value = content.copy(isRefreshing = true, refreshError = false)
         load()
+    }
+
+    fun dismissRefreshError() {
+        _state.update { current ->
+            if (current is NewsUiState.Content && current.refreshError) {
+                current.copy(refreshError = false)
+            } else {
+                current
+            }
+        }
     }
 
     private fun load() {
@@ -55,7 +69,11 @@ class NewsViewModel(private val api: NewsApi) : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 _state.update { current ->
-                    if (current is NewsUiState.Content) current.copy(isRefreshing = false) else NewsUiState.Error
+                    if (current is NewsUiState.Content) {
+                        current.copy(isRefreshing = false, refreshError = true)
+                    } else {
+                        NewsUiState.Error
+                    }
                 }
             }
         }

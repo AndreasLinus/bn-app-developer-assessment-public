@@ -12,10 +12,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -31,8 +35,31 @@ import se.bonniernews.news.data.Teaser
 @Composable
 fun NewsScreen(viewModel: NewsViewModel, onOpenArticle: (Teaser) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val showRefreshError = (state as? NewsUiState.Content)?.refreshError == true
+    val refreshErrorMessage = stringResource(R.string.refresh_error_message)
+    val retryLabel = stringResource(R.string.retry)
 
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.news_title)) }) }) { padding ->
+    LaunchedEffect(showRefreshError) {
+        if (showRefreshError) {
+            try {
+                val result = snackbarHostState.showSnackbar(
+                    message = refreshErrorMessage,
+                    actionLabel = retryLabel,
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    viewModel.refresh()
+                }
+            } finally {
+                viewModel.dismissRefreshError()
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.news_title)) }) },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+    ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when (val current = state) {
                 NewsUiState.Loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))

@@ -2,6 +2,8 @@
     <string name="app_name">BN Nyheter</string>
     <string name="news_title">Senaste nytt</string>
     <string name="error_message">Det gick inte att hämta nyheterna.</string>
+    <string name="refresh_error_message">Det gick inte att uppdatera nyheterna.</string>
+    <string name="load_more_error_message">Det gick inte att hämta fler nyheter.</string>
     <string name="retry">Försök igen</string>
     <string name="empty_message">Det finns inga nyheter just nu.</string>
     <string name="premium_badge">Plus</string>

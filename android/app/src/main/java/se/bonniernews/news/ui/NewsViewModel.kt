@@ -24,6 +24,9 @@ sealed interface NewsUiState {
         val teasers: List<Teaser>,
         val isRefreshing: Boolean = false,
         val refreshError: Boolean = false,
+        val hasMore: Boolean = false,
+        val isLoadingMore: Boolean = false,
+        val loadMoreError: Boolean = false,
     ) : NewsUiState
 }
 
@@ -32,7 +35,9 @@ class NewsViewModel(private val api: NewsApi) : ViewModel() {
     private val _state = MutableStateFlow<NewsUiState>(NewsUiState.Loading)
     val state: StateFlow<NewsUiState> = _state.asStateFlow()
 
+    private var currentPage = 1
     private var loadJob: Job? = null
+    private var loadMoreJob: Job? = null
 
     init {
         load()
@@ -45,8 +50,30 @@ class NewsViewModel(private val api: NewsApi) : ViewModel() {
 
     fun refresh() {
         val content = _state.value as? NewsUiState.Content ?: return
-        _state.value = content.copy(isRefreshing = true, refreshError = false)
+        loadMoreJob?.cancel()
+        _state.value = content.copy(
+            isRefreshing = true,
+            refreshError = false,
+            isLoadingMore = false,
+            loadMoreError = false,
+        )
         load()
+    }
+
+    fun loadMore() {
+        val content = _state.value as? NewsUiState.Content ?: return
+        if (!content.hasMore || content.isLoadingMore || content.isRefreshing || content.loadMoreError) {
+            return
+        }
+        fetchNextPage()
+    }
+
+    fun retryLoadMore() {
+        val content = _state.value as? NewsUiState.Content ?: return
+        if (!content.hasMore || content.isLoadingMore || content.isRefreshing) {
+            return
+        }
+        fetchNextPage()
     }
 
     fun dismissRefreshError() {
@@ -61,10 +88,15 @@ class NewsViewModel(private val api: NewsApi) : ViewModel() {
 
     private fun load() {
         loadJob?.cancel()
+        loadMoreJob?.cancel()
         loadJob = viewModelScope.launch {
             try {
                 val page = api.fetchNews(page = 1, pageSize = PAGE_SIZE)
-                _state.value = NewsUiState.Content(page.items)
+                currentPage = page.page
+                _state.value = NewsUiState.Content(
+                    teasers = page.items,
+                    hasMore = page.hasMore,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -73,6 +105,48 @@ class NewsViewModel(private val api: NewsApi) : ViewModel() {
                         current.copy(isRefreshing = false, refreshError = true)
                     } else {
                         NewsUiState.Error
+                    }
+                }
+            }
+        }
+    }
+
+    private fun fetchNextPage() {
+        val nextPage = currentPage + 1
+        _state.update { current ->
+            if (current is NewsUiState.Content) {
+                current.copy(isLoadingMore = true, loadMoreError = false)
+            } else {
+                current
+            }
+        }
+        loadMoreJob?.cancel()
+        loadMoreJob = viewModelScope.launch {
+            try {
+                val page = api.fetchNews(page = nextPage, pageSize = PAGE_SIZE)
+                currentPage = page.page
+                _state.update { current ->
+                    if (current is NewsUiState.Content) {
+                        val existingIds = current.teasers.mapTo(HashSet(current.teasers.size)) { it.id }
+                        val merged = current.teasers + page.items.filterNot { it.id in existingIds }
+                        current.copy(
+                            teasers = merged,
+                            hasMore = page.hasMore,
+                            isLoadingMore = false,
+                            loadMoreError = false,
+                        )
+                    } else {
+                        current
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _state.update { current ->
+                    if (current is NewsUiState.Content) {
+                        current.copy(isLoadingMore = false, loadMoreError = true)
+                    } else {
+                        current
                     }
                 }
             }
